@@ -50,12 +50,12 @@ docker compose up --build -d
 Trong terminal khác:
 
 ```bash
-curl -fsS http://127.0.0.1:8080/healthz
-curl -fsS http://127.0.0.1:8080/readyz
+curl -fsS http://127.0.0.1:8080/healthz | jq
+curl -fsS http://127.0.0.1:8080/readyz | jq
 curl -fsS -X POST http://127.0.0.1:8080/v1/transactions \
   -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: project-payment-001' \
-  -d '{"source_wallet_id":"wallet-customer-001","destination_wallet_id":"wallet-merchant-001","amount_minor":1250,"currency":"USD"}'
+  -d '{"source_wallet_id":"wallet-customer-001","destination_wallet_id":"wallet-merchant-001","amount_minor":1250,"currency":"USD"}' | jq
 ```
 
 Sau đó gửi lại lệnh POST cùng key để kiểm chứng idempotency và gọi GET bằng transaction id.

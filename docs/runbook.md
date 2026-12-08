@@ -3,6 +3,7 @@
 ## 0. Điều kiện
 
 - Linux/WSL2, Docker Engine + Compose plugin.
+- `curl` và `jq` để kiểm tra JSON từ API.
 - Không cần AWS account hoặc AWS credential thật.
 - Dữ liệu dùng trong dự án phải là dữ liệu giả.
 
@@ -36,8 +37,8 @@ AWS_ENDPOINT_URL=https://127.0.0.1:9297 "$PWD/.venv/bin/uvicorn" app.main:app --
 ## 3. Smoke test
 
 ```bash
-curl -fsS http://127.0.0.1:8080/healthz
-curl -fsS http://127.0.0.1:8080/readyz
+curl -fsS http://127.0.0.1:8080/healthz | jq
+curl -fsS http://127.0.0.1:8080/readyz | jq
 ```
 
 Tạo giao dịch giả:
@@ -46,14 +47,14 @@ Tạo giao dịch giả:
 curl -fsS -X POST http://127.0.0.1:8080/v1/transactions \
   -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: project-payment-001' \
-  -d '{"source_wallet_id":"wallet-customer-001","destination_wallet_id":"wallet-merchant-001","amount_minor":1250,"currency":"USD"}'
+  -d '{"source_wallet_id":"wallet-customer-001","destination_wallet_id":"wallet-merchant-001","amount_minor":1250,"currency":"USD"}' | jq
 ```
 
 Gửi lại đúng request với cùng idempotency key phải trả cùng `transaction_id`, không tạo record mới.
 Dùng transaction id trả về để gọi:
 
 ```bash
-curl -fsS http://127.0.0.1:8080/v1/transactions/<transaction-id>
+curl -fsS http://127.0.0.1:8080/v1/transactions/<transaction-id> | jq
 ```
 
 ## 4. Test và kiểm tra CI
