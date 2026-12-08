@@ -51,6 +51,7 @@ docker-compose.yml     Local services
 
 - [Kiến trúc và trạng thái capability](docs/architecture.md)
 - [Runbook từng bước và smoke test](docs/runbook.md)
+- [Slide trình diễn tổng quan](docs/demo-slide.md)
 - [AWS Emulator capabilities](docs/aws-emulator-capabilities.md)
 - [Contribution standard](CONTRIBUTING.md)
 
