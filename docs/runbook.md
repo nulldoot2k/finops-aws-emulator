@@ -16,7 +16,7 @@ Kiểm tra các service:
 ```bash
 curl -fsS http://127.0.0.1:8081/healthz | jq
 curl -fsS http://127.0.0.1:8081/readyz | jq
-curl -kfsS https://127.0.0.1:9297/__admin/health | jq
+curl -kfsS https://127.0.0.1:9297/__admin/health
 curl -fsS http://127.0.0.1:8080/healthz | jq
 curl -fsS http://127.0.0.1:8080/readyz | jq
 ```
