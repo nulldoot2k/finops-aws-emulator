@@ -41,6 +41,12 @@ class WalletRequest(BaseModel):
     currency: str = Field(default="USD", pattern=r"^[A-Z]{3}$")
 
 
+class PositionGrantRequest(BaseModel):
+    target_user_id: str = Field(min_length=1, max_length=128)
+    quantity: int = Field(gt=0)
+    average_price: Decimal = Field(default=Decimal("0"), ge=0)
+
+
 def build_router(
     wallet_service: WalletService,
     trading_service: TradingService,
@@ -88,6 +94,18 @@ def build_router(
     def list_instruments(user: principal):
         domain_call(lambda: require_scope(user, "portfolio:read"))
         return trading_service.instruments.list()
+
+    @router.post("/portfolios/{symbol}/grant")
+    def grant_position(symbol: str, request: PositionGrantRequest, user: principal):
+        return domain_call(
+            lambda: trading_service.grant_position(
+                user,
+                request.target_user_id,
+                symbol,
+                request.quantity,
+                request.average_price,
+            )
+        )
 
     @router.post("/orders", status_code=status.HTTP_201_CREATED)
     def create_order(request: OrderRequest, user: principal):

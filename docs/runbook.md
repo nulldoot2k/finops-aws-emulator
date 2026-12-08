@@ -133,6 +133,14 @@ python3 -m pytest -q tests/test_trading_domain.py tests/test_auth_service.py
 
 Test matching chứng minh BUY 4 ACME ở limit 11 khớp resting SELL ở 10, settlement cash/position, ledger entries và audit event. Endpoint tạo instrument yêu cầu scope `instrument:write`; dùng operator token trong môi trường demo.
 
+Để chạy E2E qua Docker với hai tài khoản thật trong Keycloak, dùng script local sau:
+
+```bash
+./scripts/e2e-trading.sh | jq
+```
+
+Script tạo hai user tạm thời, gán `operator` cho seller bằng admin API local, tạo instrument, cấp 10 cổ phiếu mô phỏng, đặt SELL 10.00 và BUY 4.00 ở limit 11.00. Kết quả mong đợi là BUY `FILLED`, trade quantity `4`, buyer balance `99960`, buyer position `4` và seller position `6`. Endpoint `portfolios/{symbol}/grant` chỉ là fixture operator cho local; không dùng cho production issuance/custody.
+
 ## 7. Kiểm tra, log và dừng
 
 ```bash
