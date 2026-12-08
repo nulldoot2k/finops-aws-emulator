@@ -52,7 +52,7 @@ provider hoặc ledger reversal production.
 ## Action step by step
 
 ```bash
-cd finops-aws-emulator
+cd /home/whoami/personal/fintech-aws-emulator-lab
 ./scripts/security-check.sh
 docker compose up --build -d
 ```
@@ -63,6 +63,7 @@ Trong terminal khác:
 curl -fsS http://127.0.0.1:8080/healthz | jq
 curl -fsS http://127.0.0.1:8080/readyz | jq
 curl -fsS -X POST http://127.0.0.1:8080/v1/transactions \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: project-payment-001' \
   -d '{"source_wallet_id":"wallet-customer-001","destination_wallet_id":"wallet-merchant-001","amount_minor":1250,"currency":"USD"}' | jq
@@ -99,12 +100,13 @@ thay đổi. Xem [runbook](runbook.md) để phân biệt auth runtime, transact
 
 - `./scripts/security-check.sh`: PASS.
 - `python -m compileall app tests`: PASS.
-- `PYTHONPATH=. .venv/bin/pytest -q`: PASS, 10 tests.
+- `PYTHONPATH=. .venv/bin/pytest -q`: PASS, 11 tests.
 - `git diff --check`: PASS.
 - `docker compose down -v --remove-orphans && docker compose up --build -d`: PASS trên clean volume.
 - Docker runtime identity: PASS, app/emulator đều `uid=1000 gid=1000`.
 - Docker health/readiness: PASS, `/healthz` và `/readyz` trả 200.
 - Docker transaction E2E: PASS, POST/GET và retry cùng idempotency key giữ nguyên transaction ID.
+- Docker trading E2E: PASS, hai user thật qua Keycloak tạo instrument, grant fixture, SELL/BUY; BUY `FILLED`, quantity `4`, buyer balance `99960`, buyer position `4`, seller position `6`.
 
 Native end-to-end cũng đã chạy trên WSL sau khi cài AWS Emulator package: `/healthz` và `/readyz` trả 200,
 POST transaction trả `201/POSTED`, retry cùng idempotency key trả cùng `transaction_id`, và GET đọc lại

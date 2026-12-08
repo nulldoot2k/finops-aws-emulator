@@ -65,7 +65,7 @@ Mỗi mutation ghi audit event. Đây là journal domain tối thiểu, chưa ph
 - Hỗ trợ partial fill; order chuyển `OPEN`, `PARTIALLY_FILLED`, `FILLED` hoặc `CANCELLED`.
 - `_settle()` trừ cash của buyer, cộng cash seller, cập nhật portfolio hai bên, append `TRADE_BUY`/`TRADE_SELL` và audit `trade.executed`.
 
-Đây là matching engine single-process với `RLock`, không phải matching engine production: order book/ledger không durable, chưa có reservation/escrow, precision/tick-size enforcement đầy đủ, concurrency đa instance, replay, event log hay recovery. Router có các route `/v1/trading/...` và image đã package `trading_service`; instrument management vẫn nên giới hạn cho operator.
+Đây là matching engine single-process với `RLock`, không phải matching engine production: order book/ledger không durable, chưa có reservation/escrow, precision/tick-size enforcement đầy đủ, concurrency đa instance, replay, event log hay recovery. Router có các route `/v1/trading/...` và image đã package `trading_service`; instrument management và local position grant vẫn giới hạn cho operator. Grant nhận `target_user_id` vì đây là fixture phát hành giả đặc quyền, không phải ownership input của lệnh giao dịch.
 
 ## Transaction persistence
 
