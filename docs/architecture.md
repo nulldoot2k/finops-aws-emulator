@@ -1,69 +1,80 @@
-# Kiến trúc dự án
+# Kiến trúc FinTech local MVP
 
-## Bối cảnh
+## Mục tiêu và nguyên tắc
 
-Dự án chuyển phần nghiệp vụ tối thiểu từ `finops-bootstrap` thành một vertical slice:
-API transaction ở edge, persistence giả lập bằng DynamoDB API và AWS Emulator chạy local.
-Không có payment gateway, identity provider hay tiền thật.
+MVP minh họa một fintech backend local với bốn ranh giới: identity, transaction persistence, wallet/ledger và trading. Keycloak, Mailpit và AWS Emulator chỉ chạy trong máy developer. Mọi số tiền dùng integer minor units; mọi business ownership lấy từ authenticated principal, không nhận `user_id` từ request body.
 
-## Component
+## Sơ đồ runtime hiện tại
 
 ```mermaid
 flowchart LR
-    Client[Client / curl]
-    API[Transaction API<br/>FastAPI :8080<br/>UID:GID 1000:1000]
-    Emulator[AWS Emulator<br/>localhost:9297<br/>TLS local]
-    Tx[(finops-transactions)]
-    Idem[(finops-idempotency)]
+    Client[curl / local client]
+    Auth[auth-service :8081]
+    KC[Keycloak :8180\nrealm finops]
+    MP[Mailpit UI :8025\nSMTP :1025]
+    Tx[transaction-api :8080\nFastAPI]
+    Emu[AWS Emulator :9297]
+    T[(finops-transactions)]
+    I[(finops-idempotency)]
 
-    Client --> API
-    API -->|boto3 + endpoint override| Emulator
-    Emulator --> Tx
-    Emulator --> Idem
+    Client --> Auth
+    Auth --> KC
+    KC --> MP
+    Client --> Tx
+    Tx --> Emu
+    Emu --> T
+    Emu --> I
 ```
 
-- `transaction-api`: nhận request, validate amount/currency, chống trùng bằng `Idempotency-Key`, ghi transaction POSTED.
-- `finops-transactions`: transaction record; `amount_minor` là integer, tránh floating point.
-- `finops-idempotency`: lưu response theo idempotency key để retry không tạo giao dịch mới.
-- `bootstrap`: tạo hai bảng khi compose khởi động; không chứa credential thật.
-- `security-check.sh`: quét pattern credential, compile Python và parse compose YAML.
+Auth service gọi Keycloak Admin API để register user, token endpoint để login/refresh/logout và JWKS để kiểm tra token cho `/v1/auth/me`. Transaction API cũng verify cùng JWT trước khi vào transaction/trading router. Realm cấu hình SMTP host `mailpit:1025`; Mailpit nhận reset email và hiển thị tại `http://127.0.0.1:8025`.
 
-## Ranh giới nghiệp vụ
+Transaction API dùng hai DynamoDB table trong AWS Emulator. `healthz` chỉ kiểm tra process; `readyz` gọi `load()` trên cả hai table. Compose bind các cổng vào `127.0.0.1` và emulator tự sinh credential/CA local.
 
-```mermaid
-flowchart TD
-    UI[Customer / Merchant UI<br/>ngoài phạm vi]
-    Edge[Edge / API facade<br/>transaction-api]
-    Wallet[Wallet orchestration<br/>wallet IDs giả]
-    Ledger[Ledger authority<br/>POSTED demo record]
-    Idem[Idempotency control<br/>DynamoDB table riêng]
+## Auth và trust boundary
 
-    UI --> Edge
-    Edge --> Wallet
-    Edge --> Ledger
-    Edge --> Idem
+```text
+Client
+  ├─ POST /v1/auth/register ──> auth-service ──> Keycloak Admin API
+  ├─ POST /v1/auth/login ─────> auth-service ──> Keycloak token endpoint
+  ├─ POST /v1/auth/forgot-password
+  │                              └─> Keycloak execute-actions-email ──> Mailpit
+  └─ Authorization: Bearer ... ─> /v1/auth/me
+                                  └─ JWT signature + issuer + audience + expiry
 ```
 
-Trong source workspace, Ledger mới là balance authority và reversal phải là journal mới.
-Dự án này chỉ dựng một lát cắt transaction để minh họa API/IaC/CI; không tuyên bố đã triển khai ledger
-double-entry production.
+Realm `finops` có client public `finops-auth-adapter`, resource audience `finops-api`, direct access grants và các role `customer`, `operator`, `admin`. Customer được cấp wallet/order/portfolio ở lớp domain; operator được cấp instrument management; admin được cấp toàn bộ scope. `auth-service` đánh dấu user đăng ký là `emailVerified: true`; vì vậy register local không gửi email xác minh.
 
-## Threat model và kiểm soát
+`app/auth.py` dùng issuer `http://127.0.0.1:8180/realms/finops`, JWKS nội bộ, audience `finops-api`, `sub`, expiry và RS256. Compose truyền riêng public issuer và internal JWKS URL vì transaction-api dùng chung network namespace với emulator.
 
-| Rủi ro | Kiểm soát trong dự án | Khoảng trống cố ý |
-|---|---|---|
-| Lộ credential | Emulator tự sinh credential local, secret scan, không commit `.env` | Chưa có Vault/KMS thật |
-| Retry tạo giao dịch trùng | `Idempotency-Key` + bảng riêng | Chưa mô phỏng distributed lock đầy đủ |
-| Sai số tiền | integer minor units + giới hạn amount | Chưa có currency/FX policy |
-| Expose emulator | bind port vào `127.0.0.1`, telemetry off | Chưa test network policy thật |
-| Container privilege | app/emulator chạy UID:GID `1000:1000` | Chưa có image signing/admission |
-| Health giả | `/healthz` và `/readyz` riêng | Chưa có metrics/tracing |
+## Wallet và ledger domain
 
-AWS Emulator không phù hợp để kiểm tra IAM policy, security boundary, HA hoặc hạ tầng EC2.
-Vì vậy không dùng dự án này để kết luận app fintech đã production-ready hay có thể triển khai HCP.
+`trading_service/models.py` định nghĩa `Wallet`, `LedgerEntry`, `PortfolioPosition` và `AuditEvent`. Router runtime hiện hỗ trợ tạo ví, balance, deposit và withdraw. `WalletService` hỗ trợ:
 
-## Truy cập ứng dụng
+1. `deposit`: yêu cầu `wallet:write`, số dương, đúng owner; tăng balance và append `DEPOSIT`.
+2. `withdraw`: yêu cầu `wallet:write`, kiểm tra insufficient balance; giảm balance và append `WITHDRAW` âm.
+3. `balance`: yêu cầu `wallet:read`, chỉ đọc wallet của principal.
 
-Người dùng truy cập trực tiếp `http://127.0.0.1:8080`. API chỉ bind trên loopback của
-máy chạy Compose, không mở endpoint public và không cần chỉnh `/etc/hosts`.
+Mỗi mutation ghi audit event. Đây là journal domain tối thiểu, chưa phải double-entry ledger: chưa có account chart, debit/credit invariant, transaction boundary bền vững, reconciliation, reversal hoặc idempotency cho wallet mutation. Repository hiện là in-memory; router local đã có endpoint tạo ví.
+
+## Trading và matching engine
+
+`TradingService` hỗ trợ instrument, limit order, cancel và portfolio. Router runtime nằm dưới `/v1/trading`. Khi submit order, code kiểm tra scope, ownership/currency, cash cho BUY và position cho SELL. `_match()` chọn opposite open orders theo price-time priority:
+
+- BUY khớp SELL có giá `<=` limit price; SELL khớp BUY có giá `>=` limit price.
+- Giá execution là giá của resting order.
+- Hỗ trợ partial fill; order chuyển `OPEN`, `PARTIALLY_FILLED`, `FILLED` hoặc `CANCELLED`.
+- `_settle()` trừ cash của buyer, cộng cash seller, cập nhật portfolio hai bên, append `TRADE_BUY`/`TRADE_SELL` và audit `trade.executed`.
+
+Đây là matching engine single-process với `RLock`, không phải matching engine production: order book/ledger không durable, chưa có reservation/escrow, precision/tick-size enforcement đầy đủ, concurrency đa instance, replay, event log hay recovery. Router có các route `/v1/trading/...` và image đã package `trading_service`; instrument management vẫn nên giới hạn cho operator.
+
+## Transaction persistence
+
+`POST /v1/transactions` validate wallet IDs, amount `1..10_000_000`, currency `^[A-Z]{3}$`, khác wallet và bắt buộc `Idempotency-Key`. Request đầu tiên ghi `POSTED` vào `finops-transactions` và response vào `finops-idempotency`; retry cùng key trả response cũ. Đây là transaction record demo, không tự động trừ/cộng wallet và không phải ledger settlement.
+
+## Khoảng trống có chủ đích của MVP
+
+1. Thay repository in-memory bằng persistence có transaction/conditional writes; thêm idempotency và audit durability.
+2. Thêm order reservation/escrow, durable event log, replay, reconciliation và recovery cho matching engine.
+3. Thay password grant adapter bằng Authorization Code + PKCE cho client thực; local password grant chỉ phục vụ curl smoke test.
+4. Dùng Keycloak production mode, secret rotation, TLS, MFA, rate limits và observability.
 

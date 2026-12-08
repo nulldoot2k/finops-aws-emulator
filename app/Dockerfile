@@ -6,6 +6,7 @@ WORKDIR /srv/app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
+COPY trading_service ./trading_service
 
 # UID 1000 is non-root and matches the emulator volume owner so the app can
 # read the emulator-generated local credentials through a read-only mount.

@@ -1,4 +1,55 @@
 services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: "true"
+      KC_METRICS_ENABLED: "false"
+      KC_HOSTNAME: http://127.0.0.1:8180
+    ports:
+      - "127.0.0.1:8180:8080"
+    volumes:
+      - ./infra/keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && echo -e 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 && grep -q 'UP' <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  mailpit:
+    image: axllent/mailpit:v1.27.8
+    environment:
+      MP_MAX_MESSAGES: 500
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: auth_service/Dockerfile
+    environment:
+      KEYCLOAK_BASE_URL: http://keycloak:8080
+      KEYCLOAK_ISSUER: http://127.0.0.1:8180/realms/finops
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/finops/protocol/openid-connect/certs
+      KEYCLOAK_REALM: finops
+      KEYCLOAK_CLIENT_ID: finops-auth-adapter
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      KEYCLOAK_AUDIENCE: finops-api
+    ports:
+      - "127.0.0.1:8081:8081"
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/readyz', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
   aws-emulator:
     build:
       context: ./infra/aws-emulator
@@ -25,6 +76,9 @@ services:
       AWS_EC2_METADATA_DISABLED: "true"
       TRANSACTIONS_TABLE: finops-transactions
       IDEMPOTENCY_TABLE: finops-idempotency
+      KEYCLOAK_ISSUER: http://127.0.0.1:8180/realms/finops
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/finops/protocol/openid-connect/certs
+      KEYCLOAK_AUDIENCE: finops-api
     depends_on:
       bootstrap:
         condition: service_completed_successfully
