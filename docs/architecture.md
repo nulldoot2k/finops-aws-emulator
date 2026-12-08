@@ -93,10 +93,3 @@ Mỗi mutation ghi audit event. Đây là journal domain tối thiểu, chưa ph
 
 `POST /v1/transactions` validate wallet IDs, amount `1..10_000_000`, currency `^[A-Z]{3}$`, khác wallet và bắt buộc `Idempotency-Key`. Request đầu tiên ghi `POSTED` vào `finops-transactions` và response vào `finops-idempotency`; retry cùng key trả response cũ. Đây là transaction record demo, không tự động trừ/cộng wallet và không phải ledger settlement.
 
-## Khoảng trống có chủ đích của MVP
-
-1. Thay repository in-memory bằng persistence có transaction/conditional writes; thêm idempotency và audit durability.
-2. Thêm order reservation/escrow, durable event log, replay, reconciliation và recovery cho matching engine.
-3. Thay password grant adapter bằng Authorization Code + PKCE cho client thực; local password grant chỉ phục vụ curl smoke test.
-4. Dùng Keycloak production mode, secret rotation, TLS, MFA, rate limits và observability.
-
