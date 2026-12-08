@@ -28,7 +28,7 @@ Ví dụ:
 ```text
 feat(api): add transaction idempotency
 fix(runtime): wait for emulator readiness
-docs(project): explain local domain flow
+docs(project): explain local access flow
 ```
 
 ## Pull Request

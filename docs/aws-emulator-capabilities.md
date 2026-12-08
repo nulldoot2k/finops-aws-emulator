@@ -62,7 +62,7 @@ Bootstrap tạo DynamoDB tables
   ↓
 Transaction API khởi động
   ↓
-Reverse proxy nhận request theo domain local
+127.0.0.1:8080 nhận request local
   ↓
 API ghi và đọc dữ liệu từ DynamoDB Emulator
 ```
