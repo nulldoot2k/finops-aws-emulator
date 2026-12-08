@@ -48,4 +48,5 @@ gọi API và reset môi trường phát triển.
 - [AWS Emulator capabilities](docs/aws-emulator-capabilities.md)
 - [Runbook từng bước](docs/runbook.md)
 - [Báo cáo dự án](docs/PROJECT-REPORT.md)
+- [Contribution standard](CONTRIBUTING.md)
 
