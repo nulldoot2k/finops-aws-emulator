@@ -11,6 +11,19 @@ Edge → Wallet → Ledger; dữ liệu chỉ là dữ liệu giả.
 - Tách application, infrastructure, security checks và tài liệu vận hành.
 - Có điểm kiểm soát DevSecOps trước khi chạy dự án.
 
+## Database
+
+Database của project là DynamoDB API chạy trong AWS Emulator container. Không có PostgreSQL hoặc MySQL container riêng.
+
+Hai bảng được tạo tự động khi Compose khởi động:
+
+```text
+finops-transactions
+finops-idempotency
+```
+
+Ứng dụng ghi và đọc dữ liệu qua `AWS_ENDPOINT_URL=https://127.0.0.1:9297`. Volume Compose giữ file CA và credential local; state bảng phục vụ development của emulator, không phải database production bền vững.
+
 ## Phạm vi an toàn
 
 Đây là sandbox development/testing. Không dùng số thẻ, token, PII, private key,

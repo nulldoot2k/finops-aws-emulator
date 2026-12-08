@@ -37,6 +37,20 @@ Compose khởi động AWS Emulator, tạo hai DynamoDB table qua service `boots
 trực tiếp tại `http://127.0.0.1:8080`. Emulator bind tại `127.0.0.1:9297`.
 Emulator tự sinh credential local; Compose chia sẻ credential file đó cho app, không dùng key giả.
 
+Database nằm bên trong service `aws-emulator`, không có service database riêng. Service `bootstrap` tạo hai bảng `finops-transactions` và `finops-idempotency`; transaction API dùng hai bảng này để lưu giao dịch và chống tạo trùng.
+
+Luồng đọc ghi là:
+
+```text
+curl
+  ↓
+transaction-api
+  ↓ boto3 DynamoDB API
+aws-emulator
+  ├── finops-transactions
+  └── finops-idempotency
+```
+
 Nếu chạy native thay vì Compose:
 
 ```bash
@@ -136,7 +150,49 @@ git diff --check
 
 CI chạy security check, compile/test Python trên runner với quyền `contents: read`.
 
-## 8. Dừng và reset
+## 8. Xem dữ liệu trong database giả lập
+
+Liệt kê bảng:
+
+```bash
+docker compose exec -T transaction-api python - <<'PY'
+import boto3
+import os
+
+db = boto3.resource(
+    "dynamodb",
+    endpoint_url=os.environ["AWS_ENDPOINT_URL"],
+    region_name=os.environ["AWS_REGION"],
+)
+
+print([table.name for table in db.tables.all()])
+PY
+```
+
+Đọc các giao dịch đã ghi:
+
+```bash
+docker compose exec -T transaction-api python - <<'PY'
+import boto3
+import json
+import os
+
+db = boto3.resource(
+    "dynamodb",
+    endpoint_url=os.environ["AWS_ENDPOINT_URL"],
+    region_name=os.environ["AWS_REGION"],
+)
+
+items = db.Table("finops-transactions").scan()["Items"]
+print(json.dumps(items, default=str, indent=2))
+PY
+```
+
+Các lệnh trên dùng credential giả và CA đã được mount vào container API. Không dùng AWS account thật.
+
+AWS Emulator hiện giữ dữ liệu bảng trong bộ nhớ process. Volume `aws-emulator-state` lưu CA, credential và cấu hình emulator, không phải file database giao dịch. Vì vậy khởi động lại hoặc tạo lại container `aws-emulator` sẽ làm mất dữ liệu giao dịch. Đây là database phục vụ development và test, chưa phải persistence production.
+
+## 9. Dừng và reset
 
 ```bash
 docker compose down -v
