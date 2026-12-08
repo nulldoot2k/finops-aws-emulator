@@ -1,6 +1,6 @@
 # FinOps local fintech MVP
 
-Vertical slice local để học và kiểm thử các ranh giới chính của một nền tảng fintech: identity, wallet/ledger, trading và transaction persistence. Toàn bộ dữ liệu trong repo là dữ liệu giả; không dùng tiền thật, PII, số thẻ, credential AWS thật hoặc private key.
+Local reference implementation cho các ranh giới chính của một nền tảng fintech: identity, wallet/ledger, trading và transaction persistence. Toàn bộ dữ liệu trong repo là dữ liệu giả; không dùng tiền thật, PII, số thẻ, credential AWS thật hoặc private key.
 
 ## Trạng thái MVP
 
@@ -52,7 +52,6 @@ docker-compose.yml     Local services
 - [Kiến trúc và trạng thái capability](docs/architecture.md)
 - [Runbook từng bước và smoke test](docs/runbook.md)
 - [AWS Emulator capabilities](docs/aws-emulator-capabilities.md)
-- [Báo cáo dự án](docs/PROJECT-REPORT.md)
 - [Contribution standard](CONTRIBUTING.md)
 
 ## Kiểm tra nhanh

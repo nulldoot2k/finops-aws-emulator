@@ -1,41 +1,24 @@
-# AWS Emulator trong dự án
+# AWS Emulator capabilities
 
-## AWS Emulator là gì
+AWS Emulator là dependency chạy local, cung cấp endpoint tương thích AWS API để project kiểm thử persistence mà không kết nối AWS account hoặc phát sinh chi phí cloud. Nó không phải AWS account, không cung cấp domain public và không thay thế security boundary của AWS thật.
 
-AWS Emulator là một endpoint API AWS chạy local. SDK hoặc AWS CLI trỏ vào endpoint này để tạo và gọi tài nguyên giả mà không gửi request tới AWS thật.
+## Phạm vi project sử dụng
 
-AWS Emulator không phải AWS account, không có giao diện quản trị đồ họa và không tự cấp domain public.
-
-## Capability tổng quát
-
-Release của AWS Emulator có nhiều service API AWS được mount vào router. Các nhóm có thể dùng cho các bước mở rộng gồm:
-
-| Nhóm | Ví dụ service | Trạng thái trong dự án |
+| Capability | Trạng thái | Thành phần sử dụng |
 |---|---|---|
-| Database | DynamoDB | Đang dùng |
-| Object storage | S3 | Chưa tích hợp |
-| Messaging | SQS, SNS, EventBridge | Chưa tích hợp |
-| Compute | Lambda, ECS | Chưa tích hợp |
-| Container registry | ECR | Chưa tích hợp |
-| API integration | API Gateway | Chưa tích hợp |
-| Identity API | IAM, STS | Chưa dùng để đánh giá security thật |
-| Observability | CloudWatch Logs | Chưa tích hợp |
-| Cost API | Cost Explorer | Chưa tích hợp |
+| DynamoDB API | Đang dùng | Transaction API và bootstrap |
+| Tạo bảng local | Đang dùng | `finops-transactions`, `finops-idempotency` |
+| Ghi và đọc transaction | Đang dùng | Transaction API |
+| Idempotency key | Đang dùng | Transaction API |
+| S3, SQS, SNS, EventBridge | Chưa tích hợp | Không thuộc runtime hiện tại |
+| Lambda, ECS, ECR, API Gateway | Chưa tích hợp | Không thuộc runtime hiện tại |
+| IAM, STS, CloudWatch, Cost Explorer | Không dùng để đánh giá production security | Keycloak đảm nhiệm identity local |
 
-Danh sách service và mức tương thích phụ thuộc release. Việc một service có trong router không có nghĩa mọi API đã hoàn chỉnh. Một số operation có thể trả `501 NotImplemented`.
+Các service khác có thể tồn tại trong release của emulator, nhưng project chỉ cam kết hành vi đã được kiểm thử trong source và test suite hiện tại.
 
-## Capability đang được chứng minh
+## Endpoint và dữ liệu local
 
-Project hiện sử dụng DynamoDB API qua AWS SDK để:
-
-1. Tạo bảng `finops-transactions`.
-2. Tạo bảng `finops-idempotency`.
-3. Ghi transaction.
-4. Đọc transaction.
-5. Lưu và kiểm tra idempotency key.
-6. Chạy lại cùng request mà không tạo giao dịch trùng.
-
-Endpoint nội bộ của emulator:
+Endpoint TLS của emulator:
 
 ```text
 https://127.0.0.1:9297
@@ -49,7 +32,7 @@ https://127.0.0.1:9297/__admin/health
 
 Ứng dụng dùng CA và credential giả do emulator tự sinh. Không dùng credential AWS thật.
 
-## Flow triển khai hiện tại
+Bootstrap runtime:
 
 ```text
 Docker Compose
@@ -67,8 +50,8 @@ Transaction API khởi động
 API ghi và đọc dữ liệu từ DynamoDB Emulator
 ```
 
-## Giới hạn
+## Giới hạn và không cam kết
 
-State của emulator phục vụ development và test local. Emulator không chứng minh được IAM boundary, HA, performance, billing, networking AWS, backup, disaster recovery hoặc production readiness.
+State của emulator phục vụ local development và automated test. Kết quả chạy với emulator không chứng minh được IAM boundary, HA, performance, billing, networking AWS, backup, disaster recovery, durability hoặc production readiness.
 
-Không dùng dữ liệu thật, credential thật, private key, số thẻ hoặc PII trong project.
+Không sử dụng emulator để xử lý dữ liệu thật, credential thật, private key, số thẻ hoặc PII. Khi triển khai cloud, cần thay adapter bằng dịch vụ AWS thật và thực hiện lại kiểm thử security, reliability, performance và disaster recovery.
