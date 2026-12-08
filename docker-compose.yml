@@ -1,0 +1,56 @@
+services:
+  aws-emulator:
+    build:
+      context: ./infra/aws-emulator
+    command: ["-p", "9297"]
+    environment:
+      HOME: /home/emulator
+      EMULATOR_TELEMETRY: "off"
+    ports:
+      - "127.0.0.1:9297:9297"
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - aws-emulator-state:/home/emulator/.aws/emulator
+
+  transaction-api:
+    build:
+      context: .
+      dockerfile: app/Dockerfile
+    environment:
+      APP_ENV: lab
+      AWS_REGION: us-west-2
+      AWS_ENDPOINT_URL: https://127.0.0.1:9297
+      AWS_CA_BUNDLE: /home/emulator/.aws/emulator/9297/ca.pem
+      AWS_SHARED_CREDENTIALS_FILE: /home/emulator/.aws/emulator/9297/emulator_credentials
+      AWS_EC2_METADATA_DISABLED: "true"
+      TRANSACTIONS_TABLE: finops-transactions
+      IDEMPOTENCY_TABLE: finops-idempotency
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    volumes:
+      - aws-emulator-state:/home/emulator/.aws/emulator:ro
+    network_mode: "service:aws-emulator"
+
+  bootstrap:
+    build:
+      context: .
+      dockerfile: app/Dockerfile
+    command: ["python", "-m", "app.bootstrap"]
+    environment:
+      AWS_REGION: us-west-2
+      AWS_ENDPOINT_URL: https://127.0.0.1:9297
+      AWS_CA_BUNDLE: /home/emulator/.aws/emulator/9297/ca.pem
+      AWS_SHARED_CREDENTIALS_FILE: /home/emulator/.aws/emulator/9297/emulator_credentials
+      AWS_EC2_METADATA_DISABLED: "true"
+      TRANSACTIONS_TABLE: finops-transactions
+      IDEMPOTENCY_TABLE: finops-idempotency
+    depends_on:
+      - aws-emulator
+    network_mode: "service:aws-emulator"
+    volumes:
+      - aws-emulator-state:/home/emulator/.aws/emulator:ro
+
+volumes:
+  aws-emulator-state:
+
