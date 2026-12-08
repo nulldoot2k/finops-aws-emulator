@@ -104,3 +104,41 @@ def test_router_uses_verified_principal_instead_of_request_user_id(context):
     assert response.status_code == 200
     assert response.json()["user_id"] == "verified-user"
     assert wallets.get("wallet-1").balance_minor == 500
+
+
+def test_router_matching_flow_settles_two_authenticated_users(context):
+    wallets, instruments, portfolios, _, _, wallet_service, trading = context
+    operator = principal("operator", "instrument:write", "portfolio:read")
+    seller = principal("seller", "wallet:write", "wallet:read", "order:write", "portfolio:read")
+    buyer = principal("buyer", "wallet:write", "wallet:read", "order:write", "portfolio:read")
+    wallets.save(Wallet("seller-wallet", seller.user_id, "USD"))
+    wallets.save(Wallet("buyer-wallet", buyer.user_id, "USD"))
+    wallet_service.deposit(buyer, "buyer-wallet", 5_000)
+    app = FastAPI()
+    current = {"principal": operator}
+    app.include_router(build_router(wallet_service, trading, lambda: current["principal"]))
+    client = TestClient(app)
+
+    assert client.post(
+        "/v1/trading/instruments",
+        json={"symbol": "ACME", "name": "Acme Corporation", "currency": "USD"},
+    ).status_code == 201
+    current["principal"] = operator
+    grant = client.post(
+        "/v1/trading/portfolios/ACME/grant",
+        json={"target_user_id": "seller", "quantity": 10, "average_price": "9.00"},
+    )
+    assert grant.status_code == 200
+    current["principal"] = seller
+    assert client.post(
+        "/v1/trading/orders",
+        json={"wallet_id": "seller-wallet", "symbol": "ACME", "side": "SELL", "quantity": 10, "limit_price": "10.00"},
+    ).status_code == 201
+    current["principal"] = buyer
+    buy = client.post(
+        "/v1/trading/orders",
+        json={"wallet_id": "buyer-wallet", "symbol": "ACME", "side": "BUY", "quantity": 4, "limit_price": "11.00"},
+    )
+    assert buy.status_code == 201
+    assert buy.json()["order"]["status"] == "FILLED"
+    assert buy.json()["trades"][0]["price"] == 10.0

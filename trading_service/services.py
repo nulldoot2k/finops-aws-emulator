@@ -131,6 +131,51 @@ class TradingService:
         require_scope(principal, "portfolio:read")
         return self.portfolios.get(principal.user_id, symbol)
 
+    def grant_position(
+        self,
+        principal: AuthenticatedPrincipal,
+        target_user_id: str,
+        symbol: str,
+        quantity: int,
+        average_price: Decimal,
+    ) -> PortfolioPosition:
+        """Issue simulated stock for a local operator demo.
+
+        This is deliberately an operator-only local fixture. A production
+        system would source positions from issuance/custody settlement rather
+        than exposing a direct grant endpoint.
+        """
+
+        require_scope(principal, "instrument:write")
+        if quantity <= 0 or average_price < 0:
+            raise DomainError("quantity and average price must be non-negative")
+        instrument = self.instruments.get(symbol)
+        if not instrument or not instrument.active:
+            raise DomainError("instrument not found or inactive")
+        current = self.portfolios.get(target_user_id, instrument.symbol)
+        updated = PortfolioPosition(
+            target_user_id,
+            instrument.symbol,
+            current.quantity + quantity,
+            average_price,
+        )
+        self.portfolios.save(updated)
+        self.audit.append(
+            AuditEvent(
+                uuid4(),
+                principal.user_id,
+                "position.granted.local",
+                "portfolio",
+                instrument.symbol,
+                {
+                    "target_user_id": target_user_id,
+                    "quantity": str(quantity),
+                    "average_price": str(average_price),
+                },
+            )
+        )
+        return updated
+
     def _match(self, incoming: Order) -> list[Trade]:
         opposite = OrderSide.SELL if incoming.side == OrderSide.BUY else OrderSide.BUY
         candidates = self.orders.open_orders(incoming.symbol, opposite.value)
