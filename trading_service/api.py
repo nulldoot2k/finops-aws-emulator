@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from .auth import AuthenticatedPrincipal, require_scope
-from .models import Instrument, OrderSide
+from .models import Instrument, OrderSide, Wallet
 from .services import DomainError, TradingService, WalletService
 
 
@@ -36,6 +36,11 @@ class InstrumentRequest(BaseModel):
     currency: str = Field(pattern=r"^[A-Z]{3}$")
 
 
+class WalletRequest(BaseModel):
+    wallet_id: str = Field(min_length=3, max_length=64)
+    currency: str = Field(default="USD", pattern=r"^[A-Z]{3}$")
+
+
 def build_router(
     wallet_service: WalletService,
     trading_service: TradingService,
@@ -52,6 +57,19 @@ def build_router(
         except DomainError as exc:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
+    @router.post("/wallets", status_code=status.HTTP_201_CREATED)
+    def create_wallet(request: WalletRequest, user: principal):
+        domain_call(lambda: require_scope(user, "wallet:write"))
+        if wallet_service.wallets.get(request.wallet_id):
+            raise HTTPException(status_code=409, detail="wallet_already_exists")
+        wallet = Wallet(request.wallet_id, user.user_id, request.currency)
+        wallet_service.wallets.save(wallet)
+        return wallet
+
+    @router.get("/wallets/{wallet_id}")
+    def get_wallet(wallet_id: str, user: principal):
+        return domain_call(lambda: wallet_service.balance(user, wallet_id))
+
     @router.post("/wallets/{wallet_id}/deposit")
     def deposit(wallet_id: str, request: AmountRequest, user: principal):
         return domain_call(lambda: wallet_service.deposit(user, wallet_id, request.amount_minor))
@@ -65,6 +83,11 @@ def build_router(
         instrument = Instrument(request.symbol, request.name, request.currency)
         domain_call(lambda: trading_service.add_instrument(user, instrument))
         return instrument
+
+    @router.get("/instruments")
+    def list_instruments(user: principal):
+        domain_call(lambda: require_scope(user, "portfolio:read"))
+        return trading_service.instruments.list()
 
     @router.post("/orders", status_code=status.HTTP_201_CREATED)
     def create_order(request: OrderRequest, user: principal):

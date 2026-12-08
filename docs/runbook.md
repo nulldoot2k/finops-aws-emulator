@@ -1,203 +1,162 @@
-# Runbook dự án
+# Runbook local MVP
 
-## Mục tiêu
+Runbook này dùng Linux/WSL2, Docker Engine + Compose plugin, `curl` và `jq`. Chỉ dùng dữ liệu giả.
 
-Phần này mô phỏng một khoản thanh toán từ ví khách hàng sang ví cửa hàng.
-
-```text
-wallet-customer-001  →  wallet-merchant-001
-```
-
-Giá trị `amount_minor: 1250` là 1250 đơn vị nhỏ nhất. Với USD, có thể hiểu là 12.50 USD.
-API chỉ lưu số nguyên, chưa thực hiện quy đổi tiền tệ.
-
-## 0. Điều kiện
-
-- Linux/WSL2, Docker Engine + Compose plugin.
-- `curl` và `jq` để kiểm tra JSON từ API.
-- Không cần AWS account hoặc AWS credential thật.
-- Dữ liệu dùng trong dự án phải là dữ liệu giả.
-
-## 1. Kiểm tra source
+## 1. Khởi động
 
 ```bash
 cd /home/whoami/personal/fintech-aws-emulator-lab
 ./scripts/security-check.sh
-```
-
-Nếu đã clone repository sang thư mục khác, thay dòng `cd` bằng đường dẫn thư mục clone của anh.
-
-## 2. Build và khởi động
-
-```bash
 docker compose up --build -d
+docker compose ps
 ```
 
-Compose khởi động AWS Emulator, tạo hai DynamoDB table qua service `bootstrap`, rồi chạy API
-trực tiếp tại `http://127.0.0.1:8080`. Emulator bind tại `127.0.0.1:9297`.
-Emulator tự sinh credential local; Compose chia sẻ credential file đó cho app, không dùng key giả.
-
-Database nằm bên trong service `aws-emulator`, không có service database riêng. Service `bootstrap` tạo hai bảng `finops-transactions` và `finops-idempotency`; transaction API dùng hai bảng này để lưu giao dịch và chống tạo trùng.
-
-Luồng đọc ghi là:
-
-```text
-curl
-  ↓
-transaction-api
-  ↓ boto3 DynamoDB API
-aws-emulator
-  ├── finops-transactions
-  └── finops-idempotency
-```
-
-Nếu chạy native thay vì Compose:
+Kiểm tra các service:
 
 ```bash
-aws-emulator --telemetry off
-# terminal khác
-source scripts/emulator-env.sh
-./scripts/bootstrap-emulator.sh
-AWS_ENDPOINT_URL=https://127.0.0.1:9297 "$PWD/.venv/bin/uvicorn" app.main:app --host 127.0.0.1 --port 8080
-```
-
-## 3. Smoke test
-
-```bash
+curl -fsS http://127.0.0.1:8081/healthz | jq
+curl -fsS http://127.0.0.1:8081/readyz | jq
+curl -kfsS https://127.0.0.1:9297/__admin/health | jq
 curl -fsS http://127.0.0.1:8080/healthz | jq
 curl -fsS http://127.0.0.1:8080/readyz | jq
 ```
 
-`healthz` chỉ kiểm tra process API còn sống. `readyz` kiểm tra API đã kết nối được với hai bảng DynamoDB Emulator.
-Chỉ chuyển sang bước tạo giao dịch khi cả hai lệnh trả JSON thành công.
+`readyz` của transaction-api chỉ pass sau khi bootstrap tạo `finops-transactions` và `finops-idempotency`. Keycloak dev mode và auth adapter cũng phải healthy trước khi chạy các lệnh có Bearer token.
 
-## 4. Tạo giao dịch
+## 2. Register và login qua Keycloak adapter
 
-Request dưới đây có ý nghĩa là ví khách hàng thanh toán cho ví cửa hàng:
-
-| Trường | Ý nghĩa |
-|---|---|
-| `source_wallet_id` | Ví nguồn bị trừ tiền |
-| `destination_wallet_id` | Ví đích nhận tiền |
-| `amount_minor` | Số tiền ở đơn vị nhỏ nhất |
-| `currency` | Loại tiền, phải là ba chữ in hoa |
-
-`Idempotency-Key` là mã duy nhất của yêu cầu thanh toán. Nếu client bị timeout và gửi lại cùng mã, hệ thống trả lại giao dịch cũ thay vì tạo giao dịch thứ hai.
-
-Chạy lệnh:
+Register gọi Admin API phía sau auth-service. Password tối thiểu 12 ký tự.
 
 ```bash
-curl -fsS -X POST http://127.0.0.1:8080/v1/transactions \
+curl -fsS -X POST http://127.0.0.1:8081/v1/auth/register \
   -H 'Content-Type: application/json' \
-  -H 'Idempotency-Key: project-payment-001' \
-  -d '{"source_wallet_id":"wallet-customer-001","destination_wallet_id":"wallet-merchant-001","amount_minor":1250,"currency":"USD"}' | jq
+  -d '{"email":"alice@example.com","password":"LocalOnlyPass123!","first_name":"Alice","last_name":"Local"}' | jq
 ```
 
-Kết quả mẫu:
-
-```json
-{
-  "transaction_id": "213719d0-3725-46d9-8209-4d191e09fcda",
-  "status": "POSTED",
-  "source_wallet_id": "wallet-customer-001",
-  "destination_wallet_id": "wallet-merchant-001",
-  "amount_minor": 1250,
-  "currency": "USD"
-}
-```
-
-Giải thích kết quả:
-
-| Trường | Ý nghĩa |
-|---|---|
-| `transaction_id` | Mã giao dịch do hệ thống tạo, dùng để đọc lại giao dịch |
-| `status` | `POSTED` nghĩa là giao dịch đã được ghi nhận |
-| `source_wallet_id` | Ví nguồn của giao dịch |
-| `destination_wallet_id` | Ví đích của giao dịch |
-| `amount_minor` | Số tiền đã ghi nhận |
-| `currency` | Loại tiền đã ghi nhận |
-
-## 5. Kiểm tra idempotency
-
-Gửi lại nguyên request với cùng `Idempotency-Key`:
+Register hiện đặt `emailVerified=true`, nên không có email xác minh. Login dùng password grant local; lưu access/refresh token vào biến shell tạm thời, không commit hoặc ghi vào log.
 
 ```bash
-curl -fsS -X POST http://127.0.0.1:8080/v1/transactions \
+TOKEN_JSON="$(curl -fsS -X POST http://127.0.0.1:8081/v1/auth/login \
   -H 'Content-Type: application/json' \
-  -H 'Idempotency-Key: project-payment-001' \
-  -d '{"source_wallet_id":"wallet-customer-001","destination_wallet_id":"wallet-merchant-001","amount_minor":1250,"currency":"USD"}' | jq
+  -d '{"email":"alice@example.com","password":"LocalOnlyPass123!"}')"
+ACCESS_TOKEN="$(jq -r '.access_token' <<<"$TOKEN_JSON")"
+REFRESH_TOKEN="$(jq -r '.refresh_token' <<<"$TOKEN_JSON")"
+jq '{token_type, expires_in, refresh_expires_in, scope}' <<<"$TOKEN_JSON"
 ```
 
-Kết quả phải có cùng `transaction_id` như lần đầu. Đây là bằng chứng hệ thống không tạo giao dịch trùng.
-
-## 6. Đọc lại giao dịch
-
-Lấy giá trị `transaction_id` từ kết quả POST, rồi thay vào lệnh dưới đây:
+Kiểm tra principal:
 
 ```bash
-curl -fsS http://127.0.0.1:8080/v1/transactions/213719d0-3725-46d9-8209-4d191e09fcda | jq
+curl -fsS http://127.0.0.1:8081/v1/auth/me \
+  -H "Authorization: Bearer $ACCESS_TOKEN" | jq
 ```
 
-Kết quả GET phải khớp với kết quả POST ở các trường `transaction_id`, `status`, hai wallet, `amount_minor` và `currency`.
+Refresh và logout:
 
-## 7. Test và kiểm tra CI
+```bash
+curl -fsS -X POST http://127.0.0.1:8081/v1/auth/refresh \
+  -H 'Content-Type: application/json' \
+  -d "$(jq -cn --arg token "$REFRESH_TOKEN" '{refresh_token:$token}')" | jq '{token_type, expires_in, scope}'
+
+curl -i -fsS -X POST http://127.0.0.1:8081/v1/auth/logout \
+  -H 'Content-Type: application/json' \
+  -d "$(jq -cn --arg token "$REFRESH_TOKEN" '{refresh_token:$token}')"
+```
+
+## 3. Forgot password và Mailpit
+
+Endpoint luôn trả thông điệp trung lập để không làm lộ account tồn tại. Với email đã đăng ký, Keycloak tạo one-time `UPDATE_PASSWORD` link và gửi qua SMTP local tới Mailpit.
+
+```bash
+curl -fsS -X POST http://127.0.0.1:8081/v1/auth/forgot-password \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"alice@example.com"}' | jq
+
+curl -fsS http://127.0.0.1:8025/api/v1/messages | jq
+```
+
+Mở `http://127.0.0.1:8025` để lấy link và hoàn thành reset trong giao diện Keycloak. `POST /v1/auth/reset-password` hiện trả `501` có chủ đích; adapter chưa nhận/đổi one-time token trực tiếp.
+
+## 4. Wallet smoke test có jq
+
+Sau khi login, tạo ví và nạp tiền. `amount_minor=100000` tương đương 1,000.00 USD.
+
+```bash
+WALLET_ID="wallet-alice-001"
+curl -fsS -X POST http://127.0.0.1:8080/v1/trading/wallets \
+  -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' \
+  -d "$(jq -cn --arg id "$WALLET_ID" '{wallet_id:$id,currency:"USD"}')" | jq
+
+curl -fsS -X POST "http://127.0.0.1:8080/v1/trading/wallets/$WALLET_ID/deposit" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"amount_minor":100000}' | jq
+
+curl -fsS "http://127.0.0.1:8080/v1/trading/wallets/$WALLET_ID" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" | jq
+```
+
+API không nhận `user_id` từ request; owner lấy từ `sub` trong token đã verify.
+
+## 5. Transaction smoke test có jq
+
+Chạy với `ACCESS_TOKEN` đã lấy ở bước login:
+
+```bash
+PAYMENT='{"source_wallet_id":"wallet-customer-001","destination_wallet_id":"wallet-merchant-001","amount_minor":1250,"currency":"USD"}'
+
+FIRST="$(curl -fsS -X POST http://127.0.0.1:8080/v1/transactions \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: local-payment-001' \
+  -d "$PAYMENT")"
+echo "$FIRST" | jq
+TX_ID="$(jq -r '.transaction_id' <<<"$FIRST")"
+
+RETRY="$(curl -fsS -X POST http://127.0.0.1:8080/v1/transactions \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: local-payment-001' \
+  -d "$PAYMENT")"
+test "$(jq -r '.transaction_id' <<<"$RETRY")" = "$TX_ID"
+
+curl -fsS http://127.0.0.1:8080/v1/transactions/"$TX_ID" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" | jq
+```
+
+## 6. Trading domain và matching
+
+Wallet deposit/withdraw và price-time matching được kiểm chứng bằng unit tests:
+
+```bash
+python3 -m pytest -q tests/test_trading_domain.py tests/test_auth_service.py
+```
+
+Test matching chứng minh BUY 4 ACME ở limit 11 khớp resting SELL ở 10, settlement cash/position, ledger entries và audit event. Endpoint tạo instrument yêu cầu scope `instrument:write`; dùng operator token trong môi trường demo.
+
+## 7. Kiểm tra, log và dừng
 
 ```bash
 python3 -m pytest -q
 docker compose config
 git diff --check
+docker compose logs --tail=100 auth-service keycloak mailpit transaction-api bootstrap
 ```
 
-CI chạy security check, compile/test Python trên runner với quyền `contents: read`.
-
-## 8. Xem dữ liệu trong database giả lập
-
-Liệt kê bảng:
+Dừng local:
 
 ```bash
-docker compose exec -T transaction-api python - <<'PY'
-import boto3
-import os
-
-db = boto3.resource(
-    "dynamodb",
-    endpoint_url=os.environ["AWS_ENDPOINT_URL"],
-    region_name=os.environ["AWS_REGION"],
-)
-
-print([table.name for table in db.tables.all()])
-PY
+docker compose down
 ```
 
-Đọc các giao dịch đã ghi:
-
-```bash
-docker compose exec -T transaction-api python - <<'PY'
-import boto3
-import json
-import os
-
-db = boto3.resource(
-    "dynamodb",
-    endpoint_url=os.environ["AWS_ENDPOINT_URL"],
-    region_name=os.environ["AWS_REGION"],
-)
-
-items = db.Table("finops-transactions").scan()["Items"]
-print(json.dumps(items, default=str, indent=2))
-PY
-```
-
-Các lệnh trên dùng credential giả và CA đã được mount vào container API. Không dùng AWS account thật.
-
-AWS Emulator hiện giữ dữ liệu bảng trong bộ nhớ process. Volume `aws-emulator-state` lưu CA, credential và cấu hình emulator, không phải file database giao dịch. Vì vậy khởi động lại hoặc tạo lại container `aws-emulator` sẽ làm mất dữ liệu giao dịch. Đây là database phục vụ development và test, chưa phải persistence production.
-
-## 9. Dừng và reset
+Xóa volume emulator và dữ liệu local chỉ khi chấp nhận mất state:
 
 ```bash
 docker compose down -v
 ```
 
-`-v` xóa state volume của emulator; chỉ dùng trong môi trường phát triển. Không chạy lệnh này trên môi trường
-có dữ liệu cần giữ.
+## 8. Giới hạn local và yêu cầu production
+
+Local dùng admin/password mặc định, HTTP nội bộ, Mailpit, in-memory wallet/trading repositories, AWS Emulator và state không bền vững. Không có HA, backup/restore, IAM boundary, KMS/Vault, fraud/KYC, reconciliation, rate limiting, distributed locking, metrics/tracing hoặc disaster recovery.
+
+Trước production cần ít nhất: IdP OIDC chuẩn với secret rotation/MFA; TLS và network policy; persistent double-entry ledger với atomic transaction/conditional writes; durable order/event log và matching failover; idempotency/replay/reconciliation; managed secrets/KMS; audit retention; observability/alerting; load/security/chaos testing; backup/restore và runbook vận hành. AWS Emulator không cung cấp bằng chứng cho các yêu cầu đó.
 

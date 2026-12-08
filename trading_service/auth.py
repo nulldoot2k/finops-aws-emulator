@@ -15,7 +15,13 @@ class AuthenticatedPrincipal:
     scopes: frozenset[str] = field(default_factory=frozenset)
 
     def can(self, scope: str) -> bool:
-        return scope in self.scopes
+        if scope in self.scopes or "admin" in self.roles:
+            return True
+        role_grants = {
+            "customer": {"wallet:read", "wallet:write", "order:write", "portfolio:read"},
+            "operator": {"wallet:read", "portfolio:read", "instrument:write"},
+        }
+        return any(scope in role_grants.get(role, set()) for role in self.roles)
 
 
 class AuthDependency(Protocol):

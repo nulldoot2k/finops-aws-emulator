@@ -2,28 +2,37 @@
 
 ## Kết quả
 
-Đã tạo project `finops-aws-emulator` dựa trên phân tách nghiệp vụ của
-`finops-bootstrap`. Project là một vertical slice local cho transaction fintech, gồm
-FastAPI, DynamoDB API qua AWS Emulator, bootstrap table, security checks, Docker Compose, test và CI.
+Project là một vertical slice local cho fintech MVP, gồm auth adapter FastAPI + Keycloak,
+Mailpit cho password-reset email, transaction API, DynamoDB API qua AWS Emulator, wallet/
+ledger và trading domain, bootstrap table, security checks, Docker Compose, test và CI. Đây là
+sàn mô phỏng local, chưa phải production implementation.
 
 ## Kiến trúc
 
 ```mermaid
 flowchart LR
-    Client[curl / client]
+Client[curl / client]
+    Auth[auth-service :8081]
+    KC[Keycloak :8180]
+    MP[Mailpit :8025]
     API[FastAPI transaction-api<br/>:8080]
     Emulator[AWS Emulator<br/>:9297]
     Idem[(Idempotency table)]
     Tx[(Transactions table)]
 
+    Client --> Auth
+    Auth --> KC
+    KC --> MP
     Client --> API
     API --> Emulator
     Emulator --> Idem
     Emulator --> Tx
 ```
 
-Ứng dụng không gọi AWS thật. Các service đều chạy local; emulator tự sinh credential local và
-Compose chia sẻ credential file do emulator tạo cho app/bootstrap.
+Auth-service gọi Keycloak realm `finops`; register/login/refresh/logout/me đã có qua adapter.
+Forgot-password yêu cầu Keycloak gửi one-time reset link qua SMTP tới Mailpit; endpoint reset
+trực tiếp của adapter hiện trả `501` có chủ đích. Transaction API không gọi AWS thật. Emulator
+tự sinh credential local và Compose chia sẻ credential file do emulator tạo cho app/bootstrap.
 Emulator telemetry được tắt trong container. App và emulator chạy non-root UID:GID `1000:1000`,
 credential volume được mount read-only ở app, và port chỉ publish trên loopback.
 
@@ -36,8 +45,9 @@ credential volume được mount read-only ở app, và port chỉ publish trên
 5. API lưu response theo idempotency key và trả transaction id.
 6. Client có thể đọc lại transaction bằng transaction id.
 
-Đây là mô phỏng học tập. Chưa có double-entry journal, authorization, KYC, fraud scoring,
-settlement, reconciliation, payment provider hoặc ledger reversal production.
+Wallet/ledger và matching engine chạy qua router local, repository hiện in-memory. Chưa có
+double-entry journal, KYC, fraud scoring, settlement production, reconciliation, payment
+provider hoặc ledger reversal production.
 
 ## Action step by step
 
@@ -63,7 +73,10 @@ Chi tiết có trong [runbook](runbook.md).
 
 ## Phân bổ thư mục
 
-- `app/`: application contract và DynamoDB adapter.
+- `auth_service/`: auth adapter tới Keycloak và Mailpit flow.
+- `app/`: transaction application contract và DynamoDB adapter.
+- `trading_service/`: wallet, ledger, order matching, settlement và audit domain.
+- `infra/keycloak/`: realm local, client và SMTP configuration.
 - `tests/`: smoke/contract tests không chứa dữ liệu nhạy cảm.
 - `infra/`: image build cho AWS Emulator.
 - `scripts/`: bootstrap và kiểm tra credential/YAML/Python.
@@ -75,13 +88,18 @@ Chi tiết có trong [runbook](runbook.md).
 - `./scripts/security-check.sh`: pass khi không có credential pattern và Python/YAML hợp lệ.
 - `python3 -m pytest -q`: pass health contract và bắt buộc idempotency key.
 - `docker compose config`: compose hợp lệ.
-- Smoke test: `/healthz` 200, `/readyz` 200 sau bootstrap, POST 201, retry cùng key giữ nguyên id.
+- Auth smoke test: register/login/me và forgot-password neutral response; reset link kiểm tra trong Mailpit.
+- Transaction smoke test: `/healthz` 200, `/readyz` 200 sau bootstrap,
+  POST 201, retry cùng key giữ nguyên id.
 
 ## Kết quả xác minh trên workspace
 
+Các kết quả dưới đây là kết quả lịch sử của workspace, không thay thế việc chạy lại kiểm tra sau
+thay đổi. Xem [runbook](runbook.md) để phân biệt auth runtime, transaction persistence và domain tests.
+
 - `./scripts/security-check.sh`: PASS.
 - `python -m compileall app tests`: PASS.
-- `python -m pytest -q`: PASS, 2 tests.
+- `PYTHONPATH=. .venv/bin/pytest -q`: PASS, 10 tests.
 - `git diff --check`: PASS.
 - `docker compose down -v --remove-orphans && docker compose up --build -d`: PASS trên clean volume.
 - Docker runtime identity: PASS, app/emulator đều `uid=1000 gid=1000`.
@@ -94,8 +112,10 @@ POST transaction trả `201/POSTED`, retry cùng idempotency key trả cùng `tr
 
 ## Giới hạn và bước nâng cấp
 
-AWS Emulator phù hợp local development/CI, không thay thế AWS infrastructure thật. Không dùng nó
-để test IAM, security, HA, performance, billing, EC2/VPC hoặc OpenShift HCP. Bước tiếp theo nếu cần
-tiến gần production là thêm OIDC, policy enforcement, Vault/KMS, double-entry ledger, outbox/event
-bus, observability, image signing và một AWS sandbox riêng với dữ liệu giả.
+AWS Emulator, Keycloak dev mode và Mailpit phù hợp local development/CI, không thay thế AWS
+infrastructure hoặc IdP production. Không dùng chúng để kết luận IAM, security, HA, performance,
+billing, EC2/VPC, email deliverability hoặc OpenShift HCP. Bước tiếp theo là hoàn tất packaging và
+thay in-memory repositories bằng persistence bền vững, thêm OIDC Authorization Code + PKCE cho
+client thật, Vault/KMS, double-entry ledger, outbox/event bus, observability, image signing và
+AWS sandbox riêng với dữ liệu giả.
 

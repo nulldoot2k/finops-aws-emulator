@@ -19,5 +19,6 @@ def test_transaction_requires_idempotency_key():
             "currency": "USD",
         },
     )
-    assert response.status_code == 400
+    assert response.status_code == 401
+    assert response.json()["detail"] == "bearer_token_required"
 

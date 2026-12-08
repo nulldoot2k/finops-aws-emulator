@@ -5,8 +5,20 @@ from typing import Any
 
 import boto3
 from botocore.config import Config
-from fastapi import FastAPI, Header, HTTPException, status
+from fastapi import Depends, FastAPI, Header, HTTPException, status
 from pydantic import BaseModel, Field
+
+from app.auth import current_principal
+from trading_service.api import build_router
+from trading_service.repositories import (
+    InMemoryAuditRepository,
+    InMemoryInstrumentRepository,
+    InMemoryLedgerRepository,
+    InMemoryOrderRepository,
+    InMemoryPortfolioRepository,
+    InMemoryWalletRepository,
+)
+from trading_service.services import TradingService, WalletService
 
 
 REGION = os.getenv("AWS_REGION", "us-west-2")
@@ -50,6 +62,16 @@ def idempotency_table():
 
 app = FastAPI(title="FinOps Transaction Service", version="0.1.0")
 
+wallets = InMemoryWalletRepository()
+instruments = InMemoryInstrumentRepository()
+orders = InMemoryOrderRepository()
+portfolios = InMemoryPortfolioRepository()
+ledger = InMemoryLedgerRepository()
+audit = InMemoryAuditRepository()
+wallet_service = WalletService(wallets, ledger, audit)
+trading_service = TradingService(wallets, instruments, orders, portfolios, ledger, audit)
+app.include_router(build_router(wallet_service, trading_service, current_principal))
+
 
 @app.get("/healthz")
 def healthz() -> dict[str, str]:
@@ -70,6 +92,7 @@ def readyz() -> dict[str, str]:
 def create_transaction(
     request: TransactionRequest,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    _principal=Depends(current_principal),
 ) -> TransactionResponse:
     if not idempotency_key or len(idempotency_key) > 128:
         raise HTTPException(status_code=400, detail="Idempotency-Key header is required")
@@ -102,7 +125,7 @@ def create_transaction(
 
 
 @app.get("/v1/transactions/{transaction_id}", response_model=TransactionResponse)
-def get_transaction(transaction_id: str) -> TransactionResponse:
+def get_transaction(transaction_id: str, _principal=Depends(current_principal)) -> TransactionResponse:
     result = transaction_table().get_item(Key={"transaction_id": transaction_id})
     item = result.get("Item")
     if not item:
