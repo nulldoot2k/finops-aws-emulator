@@ -62,3 +62,12 @@ double-entry production.
 AWS Emulator không phù hợp để kiểm tra IAM policy, security boundary, HA hoặc hạ tầng EC2.
 Vì vậy không dùng dự án này để kết luận app fintech đã production-ready hay có thể triển khai HCP.
 
+## Truy cập ứng dụng
+
+Người dùng truy cập `http://finops.localhost`. Nginx nhận request tại cổng 80,
+chuyển tiếp tới transaction API nội bộ tại `127.0.0.1:8080`, và truyền các header
+`Host`, `X-Real-IP`, `X-Forwarded-For` cùng `X-Forwarded-Proto`.
+
+Tên miền `finops.localhost` chỉ có hiệu lực trên máy chạy Compose. Đây là domain
+local cho phát triển, không phải public DNS hay endpoint internet.
+

@@ -19,8 +19,10 @@ cd finops-aws-emulator
 docker compose up --build
 ```
 
-Compose khởi động AWS Emulator, tạo hai DynamoDB table qua service `bootstrap`, rồi chạy API.
-API bind tại `127.0.0.1:8080`; emulator bind tại `127.0.0.1:9297`.
+Compose khởi động AWS Emulator, tạo hai DynamoDB table qua service `bootstrap`, chạy API,
+rồi đưa API qua reverse proxy Nginx. Người dùng truy cập ứng dụng tại
+`http://finops.localhost`; API nội bộ vẫn bind tại `127.0.0.1:8080` và emulator bind tại
+`127.0.0.1:9297`.
 Emulator tự sinh credential local; Compose chia sẻ credential file đó cho app, không dùng key giả.
 
 Nếu chạy native thay vì Compose:
@@ -36,14 +38,20 @@ AWS_ENDPOINT_URL=https://127.0.0.1:9297 "$PWD/.venv/bin/uvicorn" app.main:app --
 ## 3. Smoke test
 
 ```bash
-curl -fsS http://127.0.0.1:8080/healthz
-curl -fsS http://127.0.0.1:8080/readyz
+curl -fsS http://finops.localhost/healthz
+curl -fsS http://finops.localhost/readyz
+```
+
+Nếu môi trường không tự phân giải tên miền `.localhost`, thêm dòng sau vào `/etc/hosts`:
+
+```text
+127.0.0.1 finops.localhost
 ```
 
 Tạo giao dịch giả:
 
 ```bash
-curl -fsS -X POST http://127.0.0.1:8080/v1/transactions \
+curl -fsS -X POST http://finops.localhost/v1/transactions \
   -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: project-payment-001' \
   -d '{"source_wallet_id":"wallet-customer-001","destination_wallet_id":"wallet-merchant-001","amount_minor":1250,"currency":"USD"}'
@@ -53,7 +61,7 @@ Gửi lại đúng request với cùng idempotency key phải trả cùng `trans
 Dùng transaction id trả về để gọi:
 
 ```bash
-curl -fsS http://127.0.0.1:8080/v1/transactions/<transaction-id>
+curl -fsS http://finops.localhost/v1/transactions/<transaction-id>
 ```
 
 ## 4. Test và kiểm tra CI

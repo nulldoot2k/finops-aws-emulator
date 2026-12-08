@@ -37,12 +37,15 @@ docker compose build
 docker compose up
 ```
 
-API mặc định tại `http://127.0.0.1:8080`. Xem [docs/runbook.md](docs/runbook.md)
-để bootstrap table, gọi API và reset môi trường phát triển.
+API nội bộ chạy tại `127.0.0.1:8080` và được truy cập qua reverse proxy tại
+`http://finops.localhost`. Trên Linux và WSL2, tên miền `.localhost` trỏ về
+loopback theo mặc định. Xem [docs/runbook.md](docs/runbook.md) để bootstrap table,
+gọi API và reset môi trường phát triển.
 
 ## Tài liệu
 
 - [Kiến trúc](docs/architecture.md)
+- [AWS Emulator capabilities](docs/aws-emulator-capabilities.md)
 - [Runbook từng bước](docs/runbook.md)
 - [Báo cáo dự án](docs/PROJECT-REPORT.md)
 
