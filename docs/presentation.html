@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FinOps local fintech MVP</title>
+  <style>
+    :root { --bg: #08111f; --panel: #102238; --ink: #edf5ff; --muted: #9db0c8; --accent: #56e39f; --blue: #72b7ff; --line: #24415f; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: Inter, ui-sans-serif, system-ui, sans-serif; overflow: hidden; }
+    .deck { min-height: 100vh; position: relative; }
+    .slide { display: none; min-height: 100vh; padding: 7vh 9vw 10vh; flex-direction: column; justify-content: center; }
+    .slide.active { display: flex; }
+    .eyebrow { color: var(--accent); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; font-size: .85rem; }
+    h1 { font-size: clamp(2.6rem, 7vw, 6.4rem); line-height: .98; margin: .5rem 0 1.3rem; max-width: 1000px; }
+    h2 { color: var(--blue); font-size: clamp(2rem, 4vw, 4rem); margin: 0 0 1.5rem; }
+    h3 { margin: 0 0 .55rem; color: var(--accent); }
+    p, li { color: var(--muted); font-size: clamp(1rem, 1.7vw, 1.45rem); line-height: 1.45; }
+    .lead { font-size: clamp(1.2rem, 2.4vw, 2rem); max-width: 850px; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 1.2rem 1.4rem; }
+    .flow { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; margin: 1rem 0 1.6rem; }
+    .node { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: .8rem 1rem; color: var(--ink); font-weight: 700; }
+    .arrow { color: var(--accent); font-size: 1.6rem; }
+    code { color: #d7e9ff; background: #07101b; border: 1px solid var(--line); border-radius: 6px; padding: .1em .3em; }
+    pre { background: #050b13; border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.2rem; color: #d7e9ff; overflow: auto; font-size: clamp(.75rem, 1.4vw, 1.1rem); line-height: 1.5; }
+    .result { color: var(--accent); font-weight: 800; }
+    .controls { position: fixed; right: 2rem; bottom: 1.5rem; display: flex; align-items: center; gap: .6rem; z-index: 5; }
+    button { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 9px; padding: .55rem .8rem; cursor: pointer; font-size: 1rem; }
+    button:hover { border-color: var(--accent); color: var(--accent); }
+    #counter { color: var(--muted); min-width: 3.5rem; text-align: center; }
+    .progress { position: fixed; left: 0; top: 0; height: 4px; background: var(--accent); transition: width .25s ease; z-index: 6; }
+    .hint { position: fixed; left: 2rem; bottom: 1.7rem; color: #69839f; font-size: .85rem; }
+    @media (max-width: 720px) { .slide { padding: 9vh 7vw 12vh; } .grid { grid-template-columns: 1fr; } .flow { gap: .35rem; } .node { padding: .55rem .7rem; } .hint { display: none; } }
+  </style>
+</head>
+<body>
+  <main class="deck" aria-live="polite">
+    <div class="progress" id="progress"></div>
+
+    <section class="slide active">
+      <div class="eyebrow">Local fintech reference implementation</div>
+      <h1>FinOps<br>local fintech MVP</h1>
+      <p class="lead">Một hệ thống fintech mô phỏng: xác thực người dùng, wallet, transaction và sàn giao dịch chứng khoán chạy trên máy local.</p>
+      <p>Không cần AWS account. Không dùng tiền thật.</p>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">01 · Architecture</div>
+      <h2>Một bức tranh toàn cảnh</h2>
+      <div class="flow"><span class="node">Client</span><span class="arrow">→</span><span class="node">auth-service<br><small>:8081</small></span><span class="arrow">→</span><span class="node">Keycloak<br><small>:8180</small></span></div>
+      <div class="flow"><span class="node">Client + Bearer JWT</span><span class="arrow">→</span><span class="node">transaction-api<br><small>:8080</small></span><span class="arrow">→</span><span class="node">AWS Emulator<br><small>:9297 / DynamoDB</small></span></div>
+      <div class="flow"><span class="node">Client + Bearer JWT</span><span class="arrow">→</span><span class="node">Trading runtime<br><small>wallet · order book · settlement</small></span></div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">02 · Business flow</div>
+      <h2>Luồng nghiệp vụ demo</h2>
+      <div class="grid">
+        <div class="card"><h3>Identity</h3><p>Register → login → nhận access token → gọi API với <code>Bearer JWT</code>.</p></div>
+        <div class="card"><h3>Wallet</h3><p>Tạo wallet → deposit tiền mô phỏng → kiểm tra balance.</p></div>
+        <div class="card"><h3>Trading</h3><p>Operator tạo instrument → seller đặt SELL → buyer đặt BUY.</p></div>
+        <div class="card"><h3>Settlement</h3><p>Matching engine khớp lệnh → cập nhật cash, position, ledger và audit.</p></div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">03 · Runbook</div>
+      <h2>Trình diễn theo 5 bước</h2>
+      <div class="grid">
+        <div class="card"><h3>1 · Start</h3><p><code>docker compose up --build -d</code><br>Health và readiness đều pass.</p></div>
+        <div class="card"><h3>2 · Auth</h3><p>Register, login, me, refresh, logout và forgot password.</p></div>
+        <div class="card"><h3>3 · Wallet</h3><p>Tạo ví, nạp tiền và đọc balance với token.</p></div>
+        <div class="card"><h3>4 · Transaction</h3><p>POST transaction với <code>Idempotency-Key</code>; retry không tạo record trùng.</p></div>
+        <div class="card"><h3>5 · Trading E2E</h3><p><code>./scripts/e2e-trading.sh | jq</code></p></div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">04 · Live demo</div>
+      <h2>Chạy demo trading</h2>
+      <pre><code>docker compose up --build -d
+./scripts/e2e-trading.sh | jq</code></pre>
+      <p>Kịch bản tự tạo user, cấp role operator, tạo instrument, cấp position fixture, đặt SELL và BUY.</p>
+      <div class="grid">
+        <div class="card"><h3>Matching</h3><p class="result">BUY = FILLED</p><p>Trade quantity = 4<br>Trade price = 10.0</p></div>
+        <div class="card"><h3>Settlement</h3><p class="result">Buyer position = 4</p><p>Seller position = 6<br>Buyer balance = 99960</p></div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">05 · Takeaway</div>
+      <h2>Client cần nhớ gì?</h2>
+      <div class="grid">
+        <div class="card"><h3>Auth</h3><p>Keycloak phát hành JWT và bảo vệ API.</p></div>
+        <div class="card"><h3>Persistence</h3><p>AWS Emulator mô phỏng DynamoDB local.</p></div>
+        <div class="card"><h3>Trading</h3><p>Runtime xử lý matching và settlement.</p></div>
+        <div class="card"><h3>Run locally</h3><p>Mọi endpoint bind trên <code>127.0.0.1</code>.</p></div>
+      </div>
+      <p class="lead">Mở <code>docs/runbook.md</code> để chạy từng action; mở slide này để trình diễn toàn cảnh.</p>
+    </section>
+  </main>
+
+  <div class="controls"><button id="prev" aria-label="Previous slide">←</button><span id="counter">1 / 6</span><button id="next" aria-label="Next slide">→</button><button id="full" aria-label="Fullscreen">⛶</button></div>
+  <div class="hint">← → chuyển slide · Home/End · F fullscreen</div>
+  <script>
+    const slides = [...document.querySelectorAll('.slide')];
+    const counter = document.querySelector('#counter');
+    const progress = document.querySelector('#progress');
+    let index = 0;
+    function show(next) {
+      index = (next + slides.length) % slides.length;
+      slides.forEach((slide, i) => slide.classList.toggle('active', i === index));
+      counter.textContent = `${index + 1} / ${slides.length}`;
+      progress.style.width = `${((index + 1) / slides.length) * 100}%`;
+      history.replaceState(null, '', `#${index + 1}`);
+    }
+    function fullscreen() { if (!document.fullscreenElement) document.documentElement.requestFullscreen(); else document.exitFullscreen(); }
+    document.querySelector('#prev').onclick = () => show(index - 1);
+    document.querySelector('#next').onclick = () => show(index + 1);
+    document.querySelector('#full').onclick = fullscreen;
+    document.addEventListener('keydown', event => {
+      if (['ArrowRight', 'PageDown', ' '].includes(event.key)) { event.preventDefault(); show(index + 1); }
+      if (['ArrowLeft', 'PageUp'].includes(event.key)) { event.preventDefault(); show(index - 1); }
+      if (event.key === 'Home') show(0);
+      if (event.key === 'End') show(slides.length - 1);
+      if (event.key.toLowerCase() === 'f') fullscreen();
+    });
+    const requested = Number(location.hash.slice(1));
+    if (requested >= 1 && requested <= slides.length) show(requested - 1); else show(0);
+  </script>
+</body>
+</html>
