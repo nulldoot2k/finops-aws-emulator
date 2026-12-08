@@ -48,7 +48,7 @@ def idempotency_table():
     return dynamodb_resource().Table(IDEMPOTENCY_TABLE)
 
 
-app = FastAPI(title="FinOps Transaction Lab", version="0.1.0")
+app = FastAPI(title="FinOps Transaction Service", version="0.1.0")
 
 
 @app.get("/healthz")

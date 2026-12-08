@@ -32,5 +32,5 @@ aws --endpoint-url "$endpoint" dynamodb create-table \
   --key-schema AttributeName=idempotency_key,KeyType=HASH \
   --billing-mode PAY_PER_REQUEST 2>/dev/null || true
 
-echo "DynamoDB lab tables are ready at $endpoint"
+echo "DynamoDB project tables are ready at $endpoint"
 

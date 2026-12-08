@@ -1,4 +1,4 @@
-name: lab-ci
+name: project-ci
 
 on:
   push:

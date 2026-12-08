@@ -30,7 +30,7 @@ def main() -> None:
         try:
             create_table(resource, os.getenv("TRANSACTIONS_TABLE", "finops-transactions"), "transaction_id")
             create_table(resource, os.getenv("IDEMPOTENCY_TABLE", "finops-idempotency"), "idempotency_key")
-            print("DynamoDB lab tables are ready")
+            print("DynamoDB project tables are ready")
             return
         except Exception as exc:  # emulator startup and credential file are eventually ready
             last_error = exc

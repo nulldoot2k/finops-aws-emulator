@@ -1,8 +1,8 @@
-# Kiến trúc lab
+# Kiến trúc dự án
 
 ## Bối cảnh
 
-Lab chuyển phần nghiệp vụ tối thiểu từ workspace `finops-bootstrap` thành một vertical slice:
+Dự án chuyển phần nghiệp vụ tối thiểu từ `finops-bootstrap` thành một vertical slice:
 API transaction ở edge, persistence giả lập bằng DynamoDB API và AWS Emulator chạy local.
 Không có payment gateway, identity provider hay tiền thật.
 
@@ -45,12 +45,12 @@ flowchart TD
 ```
 
 Trong source workspace, Ledger mới là balance authority và reversal phải là journal mới.
-Lab này chỉ dựng một lát cắt transaction để học API/IaC/CI; không tuyên bố đã triển khai ledger
+Dự án này chỉ dựng một lát cắt transaction để minh họa API/IaC/CI; không tuyên bố đã triển khai ledger
 double-entry production.
 
 ## Threat model và kiểm soát
 
-| Rủi ro | Kiểm soát trong lab | Khoảng trống cố ý |
+| Rủi ro | Kiểm soát trong dự án | Khoảng trống cố ý |
 |---|---|---|
 | Lộ credential | Emulator tự sinh credential local, secret scan, không commit `.env` | Chưa có Vault/KMS thật |
 | Retry tạo giao dịch trùng | `Idempotency-Key` + bảng riêng | Chưa mô phỏng distributed lock đầy đủ |
@@ -60,5 +60,5 @@ double-entry production.
 | Health giả | `/healthz` và `/readyz` riêng | Chưa có metrics/tracing |
 
 AWS Emulator không phù hợp để kiểm tra IAM policy, security boundary, HA hoặc hạ tầng EC2.
-Vì vậy không dùng lab này để kết luận app fintech đã production-ready hay có thể triển khai HCP.
+Vì vậy không dùng dự án này để kết luận app fintech đã production-ready hay có thể triển khai HCP.
 

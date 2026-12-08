@@ -2,8 +2,8 @@
 
 ## Kết quả
 
-Đã tạo project `/home/whoami/personal/fintech-aws-emulator-lab` dựa trên phân tách nghiệp vụ của
-`course-k8s/finops-bootstrap`. Project là một vertical slice local cho transaction fintech, gồm
+Đã tạo project `finops-aws-emulator` dựa trên phân tách nghiệp vụ của
+`finops-bootstrap`. Project là một vertical slice local cho transaction fintech, gồm
 FastAPI, DynamoDB API qua AWS Emulator, bootstrap table, security checks, Docker Compose, test và CI.
 
 ## Kiến trúc
@@ -42,7 +42,7 @@ settlement, reconciliation, payment provider hoặc ledger reversal production.
 ## Action step by step
 
 ```bash
-cd /home/whoami/personal/fintech-aws-emulator-lab
+cd finops-aws-emulator
 ./scripts/security-check.sh
 docker compose up --build
 ```
@@ -54,7 +54,7 @@ curl -fsS http://127.0.0.1:8080/healthz
 curl -fsS http://127.0.0.1:8080/readyz
 curl -fsS -X POST http://127.0.0.1:8080/v1/transactions \
   -H 'Content-Type: application/json' \
-  -H 'Idempotency-Key: lab-payment-001' \
+  -H 'Idempotency-Key: project-payment-001' \
   -d '{"source_wallet_id":"wallet-customer-001","destination_wallet_id":"wallet-merchant-001","amount_minor":1250,"currency":"USD"}'
 ```
 

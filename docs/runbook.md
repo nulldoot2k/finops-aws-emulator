@@ -1,15 +1,15 @@
-# Runbook bài lab
+# Runbook dự án
 
 ## 0. Điều kiện
 
 - Linux/WSL2, Docker Engine + Compose plugin.
 - Không cần AWS account hoặc AWS credential thật.
-- Dữ liệu dùng trong lab phải là dữ liệu giả.
+- Dữ liệu dùng trong dự án phải là dữ liệu giả.
 
 ## 1. Kiểm tra source
 
 ```bash
-cd /home/whoami/personal/fintech-aws-emulator-lab
+cd finops-aws-emulator
 ./scripts/security-check.sh
 ```
 
@@ -45,7 +45,7 @@ Tạo giao dịch giả:
 ```bash
 curl -fsS -X POST http://127.0.0.1:8080/v1/transactions \
   -H 'Content-Type: application/json' \
-  -H 'Idempotency-Key: lab-payment-001' \
+  -H 'Idempotency-Key: project-payment-001' \
   -d '{"source_wallet_id":"wallet-customer-001","destination_wallet_id":"wallet-merchant-001","amount_minor":1250,"currency":"USD"}'
 ```
 
@@ -72,6 +72,6 @@ CI chạy security check, compile/test Python trên runner với quyền `conten
 docker compose down -v
 ```
 
-`-v` xóa state volume của emulator; chỉ dùng vì đây là lab. Không chạy lệnh này trên môi trường
+`-v` xóa state volume của emulator; chỉ dùng trong môi trường phát triển. Không chạy lệnh này trên môi trường
 có dữ liệu cần giữ.
 
