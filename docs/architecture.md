@@ -2,7 +2,29 @@
 
 ## Mục tiêu và nguyên tắc
 
-MVP minh họa một fintech backend local với bốn ranh giới: identity, transaction persistence, wallet/ledger và trading. Keycloak, Mailpit và AWS Emulator chỉ chạy trong máy developer. Mọi số tiền dùng integer minor units; mọi business ownership lấy từ authenticated principal, không nhận `user_id` từ request body.
+Đây là local reference implementation của một fintech backend với identity, transaction persistence, wallet/ledger và trading. Client gọi HTTP API; mọi service chạy bằng Docker Compose trên `127.0.0.1`. Keycloak, Mailpit và AWS Emulator chỉ phục vụ runtime local.
+
+## Một bức tranh toàn cảnh
+
+```text
+Client
+  ├─ register/login/refresh/logout ─> auth-service ─> Keycloak
+  │                                      └─────────> Mailpit (reset email)
+  ├─ Bearer JWT ─> transaction-api ─> AWS Emulator ─> DynamoDB tables
+  └─ Bearer JWT ─> trading runtime ─> wallet/ledger/order book/portfolio
+                                      └────────────> Keycloak JWKS
+```
+
+Luồng nghiệp vụ chính: user đăng ký và đăng nhập để nhận JWT; tạo wallet và nạp tiền mô phỏng; operator tạo instrument và cấp position fixture; seller đặt SELL, buyer đặt BUY; matching engine áp dụng price-time priority; settlement cập nhật cash, position, ledger và audit event. Transaction API là luồng persistence riêng, dùng `Idempotency-Key` để retry không tạo record trùng.
+
+| Thành phần | Ý nghĩa |
+|---|---|
+| `auth-service` | Adapter HTTP cho register, login, refresh, logout, me và forgot password. |
+| Keycloak | User store và OIDC issuer, phát hành JWT cho realm `finops`. |
+| Mailpit | SMTP inbox local để nhận reset password, không gửi email thật. |
+| `transaction-api` | Validate JWT/request và lưu transaction qua DynamoDB API. |
+| AWS Emulator | Endpoint AWS API local; project dùng DynamoDB-compatible API. |
+| Trading runtime | Wallet, ledger entries, portfolio, order book, matching và settlement. |
 
 ## Sơ đồ runtime hiện tại
 
