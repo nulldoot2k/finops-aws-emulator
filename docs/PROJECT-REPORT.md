@@ -44,7 +44,7 @@ settlement, reconciliation, payment provider hoặc ledger reversal production.
 ```bash
 cd finops-aws-emulator
 ./scripts/security-check.sh
-docker compose up --build
+docker compose up --build -d
 ```
 
 Trong terminal khác:

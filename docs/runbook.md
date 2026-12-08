@@ -16,7 +16,7 @@ cd finops-aws-emulator
 ## 2. Build và khởi động
 
 ```bash
-docker compose up --build
+docker compose up --build -d
 ```
 
 Compose khởi động AWS Emulator, tạo hai DynamoDB table qua service `bootstrap`, rồi chạy API

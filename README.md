@@ -33,8 +33,7 @@ docker-compose.yml      App + AWS Emulator
 
 ```bash
 ./scripts/security-check.sh
-docker compose build
-docker compose up
+docker compose up --build -d
 ```
 
 API chạy tại `http://127.0.0.1:8080`. Xem [docs/runbook.md](docs/runbook.md) để
